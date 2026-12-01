@@ -1,20 +1,21 @@
-import {T, Decoder, encode, equal, selectInterface, touchReport} from './protocol.js';
+import {T, Decoder, encode, equal, selectInterface} from './protocol.js';
+import {HidInput} from './hid.js';
+import {createEditor, KeymapRuntime, eventPoint, imageBox} from './keymap.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('video');
 const context = canvas.getContext('2d');
 const filters = [0x2d00, 0x2d01, 0x2d04, 0x2d05].map(productId => ({vendorId: 0x18d1, productId}));
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-const bytes = hex => Uint8Array.from(hex.trim().split(/\s+/), byte => parseInt(byte, 16));
 const empty = new Uint8Array();
-const finger = '05 0d 09 22 a1 02 09 42 15 00 25 01 75 01 95 01 81 02 75 07 95 01 81 03 ' +
-  '09 51 15 00 25 7f 75 08 95 01 81 02 05 01 09 30 09 31 16 00 00 26 ff 7f 75 10 95 02 81 02 c0';
-const descriptor = bytes('05 0d 09 04 a1 01 ' + (finger + ' ').repeat(5) + '05 0d 09 54 15 00 25 05 75 08 95 01 81 02 c0');
-const touchHid = {id: 0x4d01, descriptor, reportBytes: 31};
-const navHid = {id: 0x4d02, descriptor: bytes('05 0c 09 01 a1 01 15 00 26 ff 02 19 00 2a ff 02 75 10 95 01 81 00 c0'), reportBytes: 2};
 const actions = {back: [0x0224, 'Back'], home: [0x0223, 'Home'], recent: [0x029f, 'Recent apps']};
 let active = null;
-let armed = false;
+let pointerId = null;
+const orientation = () => canvas.width >= canvas.height ? 'landscape' : 'portrait';
+const editor = createEditor(canvas, releaseInputs, updateControls);
+const keymap = new KeymapRuntime(() => canControl() && {
+  input: active.input, rotation: active.video.config.rotation, width: canvas.width, height: canvas.height,
+}, () => editor.bindings(orientation()));
 
 function log(message) {
   const item = document.createElement('li');
@@ -30,78 +31,25 @@ function status(message) {
 
 function canControl() {
   return active?.ready && active.video?.shown && active.video.config.control === true &&
-    !active.input && !document.hidden;
+    !document.hidden && !editor.editing && !active.navigating;
 }
 
-function updateArm() {
+function updateControls() {
   const enabled = canControl();
-  $('arm').disabled = !enabled;
-  $('arm').setAttribute('aria-pressed', String(armed));
-  $('arm').textContent = armed ? 'คลิกบนภาพเพื่อแตะ' : 'แตะ 1 ครั้ง';
   $('placeholder').hidden = Boolean(active?.video?.shown);
+  $('edit-map').disabled = !enabled && !editor.editing;
+  $('edit-map').setAttribute('aria-expanded', String(editor.editing));
   for (const id of Object.keys(actions)) $(id).disabled = !enabled;
-  canvas.classList.toggle('armed', armed);
+  canvas.classList.toggle('controllable', Boolean(enabled));
 }
 
-function disarm() {
-  armed = false;
-  updateArm();
-}
-
-async function control(s, hid, request, index = 0, data = empty, step = '') {
-  let result;
-  try {
-    result = await s.device.controlTransferOut(
-      {requestType: 'vendor', recipient: 'device', request, value: hid.id, index}, data);
-  } catch (cause) {
-    const error = new Error(`HID ${request} ${step}: ${cause.message}`, {cause});
-    error.status = cause.name;
-    throw error;
-  }
-  if (result.status !== 'ok' || result.bytesWritten !== data.length) {
-    const error = new Error(`HID ${request} ${step}: ${result.status} (${result.bytesWritten}/${data.length})`);
-    error.status = result.status;
-    throw error;
-  }
-}
-
-async function sendInput(s, video, hid, down, up, label) {
-  await control(s, hid, 54, hid.descriptor.length);
-  try {
-    for (let i = 0; i < hid.descriptor.length; i += 64) {
-      await control(s, hid, 56, i, hid.descriptor.subarray(i, i + 64));
-    }
-    for (let i = 0; ; i++) {
-      try {
-        await control(s, hid, 57, 0, new Uint8Array(hid.reportBytes), 'ready');
-        break;
-      } catch (error) {
-        // WinUSB can expose a rejected neutral report as NetworkError.
-        if (!['stall', 'NetworkError'].includes(error.status) || i === 4 || active !== s) throw error;
-        await wait([20, 50, 100, 150][i]);
-      }
-    }
-    await wait(80);
-    if (active !== s || s.video !== video || document.hidden) return;
-    try {
-      await control(s, hid, 57, 0, down, 'down');
-      await wait(70);
-    } finally {
-      await control(s, hid, 57, 0, up, 'up');
-    }
-    log(`USB รับคำสั่ง ${label} และรายงานปล่อยแล้ว`);
-  } finally {
-    await control(s, hid, 55).catch(error => log(error.message));
-  }
-}
-
-async function runInput(s, video, hid, down, up, label) {
-  armed = false;
-  s.input = sendInput(s, video, hid, down, up, label).catch(error => status(error.message));
-  updateArm();
-  await s.input;
-  s.input = null;
-  updateArm();
+function releaseInputs() {
+  const oldPointer = pointerId;
+  pointerId = null;
+  if (oldPointer !== null && canvas.hasPointerCapture(oldPointer)) canvas.releasePointerCapture(oldPointer);
+  keymap.clear();
+  active?.input.releaseAll();
+  updateControls();
 }
 
 function streamStatus(s) {
@@ -116,7 +64,8 @@ function clearVideo(s) {
   if (s.video?.decoder?.state !== 'closed') s.video?.decoder?.close();
   s.video = null;
   canvas.width = canvas.height = 1;
-  disarm();
+  if (editor.editing) editor.close();
+  releaseInputs();
   if (active === s) streamStatus(s);
 }
 
@@ -158,7 +107,7 @@ function configure(s, payload) {
             context.drawImage(frame, 0, 0);
             video.shown = true;
             log('ถอดรหัสและแสดงภาพสดได้แล้ว');
-            updateArm();
+            updateControls();
             streamStatus(s);
           } else context.drawImage(frame, 0, 0, canvas.width, canvas.height);
         } finally { frame.close(); }
@@ -176,7 +125,8 @@ function recover(video) {
   video.shown = false;
   video.decoder.reset();
   video.decoder.configure(video.decoderConfig);
-  disarm();
+  if (editor.editing) editor.close();
+  releaseInputs();
 }
 
 function decodeVideo(s, payload) {
@@ -271,7 +221,7 @@ async function disconnect(s, message) {
   $('disconnect').hidden = true;
   $('connect').hidden = false;
   status(message);
-  if (s.input) await Promise.race([s.input, wait(1000)]);
+  await Promise.race([s.input.close(), wait(1200)]);
   if (s.device.opened) await s.device.close().catch(() => {});
   $('connect').disabled = false;
 }
@@ -291,13 +241,20 @@ async function connect() {
   $('connect').disabled = true;
   let device;
   try {
-    device = await navigator.usb.requestDevice({filters});
+    const granted = (await navigator.usb.getDevices()).filter(item =>
+      filters.some(filter => item.vendorId === filter.vendorId && item.productId === filter.productId));
+    device = granted.length === 1 ? granted[0] : await navigator.usb.requestDevice({filters});
   } catch (error) {
     status(error.name === 'NotFoundError' ? 'ยังไม่ได้เลือกมือถือในโหมด AOA' : error.message);
     $('connect').disabled = false;
     return;
   }
-  const s = {device, decoder: new Decoder(), seq: 0};
+  const s = {device, decoder: new Decoder(), seq: 0, input: new HidInput(device, error => {
+    if (active?.device !== device) return;
+    keymap.clear();
+    pointerId = null;
+    status(error.message);
+  })};
   active = s;
   try {
     await device.open();
@@ -313,38 +270,55 @@ async function connect() {
     s.ready = true;
     log('ส่งและรับ USB bulk ผ่าน');
     streamStatus(s);
-    updateArm();
+    updateControls();
     heartbeat(s);
   } catch (error) { await disconnect(s, error.message); }
 }
 
 $('connect').onclick = connect;
 $('disconnect').onclick = () => active && disconnect(active, 'ตัดการเชื่อมต่อแล้ว');
-$('arm').onclick = () => { if (canControl()) { armed = !armed; updateArm(); } };
+$('edit-map').onclick = () => {
+  if (editor.editing) editor.close();
+  else if (canControl()) editor.open(orientation());
+};
 for (const [id, [usage, label]] of Object.entries(actions)) {
-  $(id).onclick = () => {
+  $(id).onclick = async () => {
     if (!canControl()) return;
-    return runInput(active, active.video, navHid, Uint8Array.of(usage & 255, usage >> 8), new Uint8Array(2), label);
+    const s = active;
+    releaseInputs();
+    s.navigating = true;
+    updateControls();
+    if (await s.input.navigation(usage)) log(`USB รับคำสั่ง ${label} และรายงานปล่อยแล้ว`);
+    s.navigating = false;
+    updateControls();
   };
 }
-canvas.onclick = async event => {
-  if (!armed || !canControl()) return;
-  const s = active;
-  const video = s.video;
-  const rect = canvas.getBoundingClientRect();
-  const scale = Math.min(rect.width / canvas.width, rect.height / canvas.height);
-  const width = canvas.width * scale;
-  const height = canvas.height * scale;
-  const x = (event.clientX - rect.left - (rect.width - width) / 2) / width;
-  const y = (event.clientY - rect.top - (rect.height - height) / 2) / height;
-  if (x < 0 || x >= 1 || y < 0 || y >= 1) return;
-  const [px, py] = [Math.round(x * 65535), Math.round(y * 65535)];
-  const rotation = video.config.rotation;
-  await runInput(s, video, touchHid, touchReport(px, py, rotation, true),
-    touchReport(px, py, rotation, false), 'แตะ');
+canvas.onpointerdown = event => {
+  if (event.button !== 0 || pointerId !== null || !canControl()) return;
+  const p = eventPoint(event, imageBox(canvas));
+  if (!p) return;
+  event.preventDefault();
+  pointerId = event.pointerId;
+  canvas.setPointerCapture(pointerId);
+  active.input.down(0, p, active.video.config.rotation);
 };
-document.addEventListener('visibilitychange', disarm);
-window.addEventListener('blur', disarm);
+canvas.onpointermove = event => {
+  if (event.pointerId === pointerId && canControl()) active.input.move(0, eventPoint(event, imageBox(canvas), true));
+};
+canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = event => {
+  if (event.pointerId !== pointerId) return;
+  pointerId = null;
+  active?.input.up(0);
+};
+document.addEventListener('keydown', event => {
+  if (editor.editing || event.target?.closest?.('input, textarea, select, [contenteditable]')) return;
+  if (event.code === 'Escape') releaseInputs();
+  else keymap.keydown(event);
+});
+document.addEventListener('keyup', event => keymap.keyup(event));
+document.addEventListener('visibilitychange', releaseInputs);
+window.addEventListener('blur', releaseInputs);
+window.addEventListener('pagehide', () => active && disconnect(active, 'ตัดการเชื่อมต่อแล้ว'));
 if (navigator.usb) {
   navigator.usb.addEventListener('disconnect', ({device}) => {
     if (active?.device === device) disconnect(active, 'มือถือหลุดจาก USB');

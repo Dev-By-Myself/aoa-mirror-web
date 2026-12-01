@@ -16,19 +16,40 @@
   <section class="console" aria-label="หน้าจอมือถือ">
     <div id="preview">
       <canvas id="video" width="1" height="1" aria-label="ภาพสดจากมือถือ"></canvas>
+      <div id="map-layer" hidden></div>
       <div id="placeholder" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="6.5" y="2.5" width="11" height="19" rx="2.6"/><path d="M10 18.5h4" stroke-linecap="round"/></svg>
         <span>รอภาพจากมือถือ</span>
       </div>
     </div>
     <div class="toolbar">
-      <button id="arm" aria-pressed="false" disabled>แตะ 1 ครั้ง</button>
+      <button id="edit-map" aria-expanded="false" disabled>Key mapping</button>
       <nav aria-label="ปุ่มนำทาง Android">
         <button id="back" class="icon" aria-label="Back" title="Back" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5l-7 7 7 7"/></svg></button>
         <button id="home" class="icon" aria-label="Home" title="Home" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7v8.5a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z"/><path d="M10 20v-5h4v5"/></svg></button>
         <button id="recent" class="icon" aria-label="Recent apps" title="Recent apps" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="11" height="14" rx="2"/><path d="M18 7h1a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-1"/></svg></button>
       </nav>
     </div>
+    <section id="mapping" class="mapping" hidden aria-label="ตั้งค่า Key mapping">
+      <div class="map-row">
+        <label>โปรไฟล์ <select id="map-profile"></select></label>
+        <input id="map-name" aria-label="ชื่อโปรไฟล์ใหม่" placeholder="ชื่อโปรไฟล์ใหม่" maxlength="40">
+        <button id="map-new">เพิ่มโปรไฟล์</button>
+      </div>
+      <div class="map-row">
+        <button id="map-add-key" draggable="true">ปุ่มสัมผัส</button>
+        <button id="map-add-wasd" draggable="true">จอย WASD</button>
+        <button id="map-remove" disabled>ลบจุดที่เลือก</button>
+      </div>
+      <form id="map-options" class="map-row" hidden>
+        <input id="map-key" aria-label="กดปุ่มหรือคีย์ผสม" placeholder="กดปุ่มหรือคีย์ผสม" readonly>
+        <select id="map-mode" aria-label="รูปแบบการแตะ"><option>Push</option><option>Toggle</option><option>Push Time</option></select>
+        <label>เวลา (ms) <input id="map-duration" type="number" min="1" max="60000" value="150" required></label>
+        <button type="submit">บันทึกปุ่ม</button>
+      </form>
+      <p id="map-note" role="status"></p>
+      <div class="map-row map-save"><button id="map-cancel">ยกเลิก</button><button id="map-save">บันทึกผัง</button></div>
+    </section>
   </section>
   <footer>
     <p id="status" role="status">เสียบมือถือในโหมด AOA แล้วกดเลือกมือถือ</p>
