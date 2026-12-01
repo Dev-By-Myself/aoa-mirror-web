@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'">
 <title>AOA Mirror</title>
-<link rel="stylesheet" href="./style.css?v=keymap-1">
+<link rel="stylesheet" href="./style.css?v=joystick-2">
 <main>
   <header>
     <h1>AOA Mirror</h1>
@@ -16,6 +16,7 @@
   <section class="console" aria-label="หน้าจอมือถือ">
     <div id="preview">
       <canvas id="video" width="1" height="1" aria-label="ภาพสดจากมือถือ"></canvas>
+      <div id="touch-cursor" aria-hidden="true" hidden></div>
       <div id="map-layer" hidden></div>
       <div id="placeholder" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="6.5" y="2.5" width="11" height="19" rx="2.6"/><path d="M10 18.5h4" stroke-linecap="round"/></svg>
@@ -56,5 +57,5 @@
     <details><summary>บันทึก USB</summary><ol id="events"></ol></details>
   </footer>
 </main>
-<script type="module" src="./probe.js?v=keymap-1"></script>
+<script type="module" src="./probe.js?v=joystick-2"></script>
 </html>

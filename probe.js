@@ -1,9 +1,10 @@
 import {T, Decoder, encode, equal, selectInterface} from './protocol.js';
 import {HidInput} from './hid.js';
-import {createEditor, KeymapRuntime, eventPoint, imageBox} from './keymap.js';
+import {createEditor, KeymapRuntime, eventPoint, imageBox} from './keymap.js?v=joystick-2';
 
 const $ = id => document.getElementById(id);
 const canvas = $('video');
+const cursor = $('touch-cursor');
 const context = canvas.getContext('2d');
 const filters = [0x2d00, 0x2d01, 0x2d04, 0x2d05].map(productId => ({vendorId: 0x18d1, productId}));
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -40,7 +41,26 @@ function updateControls() {
   $('edit-map').disabled = !enabled && !editor.editing;
   $('edit-map').setAttribute('aria-expanded', String(editor.editing));
   for (const id of Object.keys(actions)) $(id).disabled = !enabled;
-  canvas.classList.toggle('controllable', Boolean(enabled));
+  if (!enabled) hideCursor();
+}
+
+function hideCursor() {
+  cursor.hidden = true;
+  canvas.classList.toggle('touch-cursor', false);
+}
+
+function showCursor(event, point) {
+  if (event.pointerType !== 'mouse' || !point) {
+    hideCursor();
+    return;
+  }
+  const box = imageBox(canvas);
+  const container = canvas.parentElement.getBoundingClientRect();
+  cursor.style.left = `${box.left - container.left + point[0] * box.width}px`;
+  cursor.style.top = `${box.top - container.top + point[1] * box.height}px`;
+  cursor.hidden = false;
+  cursor.classList.toggle('pressed', pointerId !== null);
+  canvas.classList.toggle('touch-cursor', true);
 }
 
 function releaseInputs() {
@@ -49,6 +69,7 @@ function releaseInputs() {
   if (oldPointer !== null && canvas.hasPointerCapture(oldPointer)) canvas.releasePointerCapture(oldPointer);
   keymap.clear();
   active?.input.releaseAll();
+  hideCursor();
   updateControls();
 }
 
@@ -253,6 +274,7 @@ async function connect() {
     if (active?.device !== device) return;
     keymap.clear();
     pointerId = null;
+    hideCursor();
     status(error.message);
   })};
   active = s;
@@ -300,16 +322,27 @@ canvas.onpointerdown = event => {
   event.preventDefault();
   pointerId = event.pointerId;
   canvas.setPointerCapture(pointerId);
+  showCursor(event, p);
   active.input.down(0, p, active.video.config.rotation);
 };
 canvas.onpointermove = event => {
-  if (event.pointerId === pointerId && canControl()) active.input.move(0, eventPoint(event, imageBox(canvas), true));
+  if (!canControl()) return;
+  const held = event.pointerId === pointerId;
+  if (pointerId !== null && !held) return;
+  const point = eventPoint(event, imageBox(canvas), held);
+  showCursor(event, point);
+  if (held) active.input.move(0, point);
 };
-canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = event => {
+canvas.onpointerenter = canvas.onpointermove;
+canvas.onpointerleave = () => { if (pointerId === null) hideCursor(); };
+function finishPointer(event) {
   if (event.pointerId !== pointerId) return;
   pointerId = null;
   active?.input.up(0);
-};
+  if (event.type === 'pointerup' && canControl()) showCursor(event, eventPoint(event, imageBox(canvas)));
+  else hideCursor();
+}
+canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = finishPointer;
 document.addEventListener('keydown', event => {
   if (editor.editing || event.target?.closest?.('input, textarea, select, [contenteditable]')) return;
   if (event.code === 'Escape') releaseInputs();

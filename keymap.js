@@ -1,6 +1,8 @@
 const KEY = 'aoa-mirror-keymap-v1';
 const modes = ['Push', 'Toggle', 'Push Time'];
 const directions = {KeyW: [0, -1], KeyA: [-1, 0], KeyS: [0, 1], KeyD: [1, 0]};
+const JOYSTICK_SETTLE_MS = 120;
+const JOYSTICK_RAMP_MS = 100;
 const modifiers = {Control: 1, Alt: 2, Shift: 4, Meta: 8};
 const mod = e => Number(e.ctrlKey) | (Number(e.altKey) << 1) | (Number(e.shiftKey) << 2) | (Number(e.metaKey) << 3);
 const clamp = n => Math.max(0, Math.min(1, n));
@@ -100,7 +102,7 @@ export class KeymapRuntime {
       return;
     }
     if (!this.joy) {
-      const joy = {start: Infinity};
+      const joy = {start: Infinity, lastPoint: binding.point};
       this.joy = joy;
       s.input.down(1, binding.point, s.rotation).then(sent => {
         if (this.joy !== joy) return;
@@ -108,21 +110,30 @@ export class KeymapRuntime {
         joy.start = performance.now();
         const tick = () => {
           if (this.joy !== joy || !this.surface()) return;
-          this.moveJoystick(s, binding, clamp((performance.now() - joy.start - 75) / 64));
-          if (performance.now() - joy.start < 139) requestAnimationFrame(tick);
+          const ratio = this.joystickRatio();
+          if (ratio > 0) this.moveJoystick(s, binding, ratio);
+          if (ratio < 1) requestAnimationFrame(tick);
         };
         requestAnimationFrame(tick);
       });
       return;
     }
-    this.moveJoystick(s, binding, clamp((performance.now() - this.joy.start - 75)/64));
+    const ratio = this.joystickRatio();
+    if (ratio > 0) this.moveJoystick(s, binding, ratio);
+  }
+
+  joystickRatio() {
+    return clamp((performance.now() - this.joy.start - JOYSTICK_SETTLE_MS) / JOYSTICK_RAMP_MS);
   }
 
   moveJoystick(s, binding, ratio) {
     let x = 0, y = 0;
     for (const code of this.wasd) { x += directions[code][0]; y += directions[code][1]; }
     const radius = binding.radius * Math.min(s.width, s.height) * ratio / (Math.hypot(x,y) || 1);
-    s.input.move(1, point(binding.point[0]+x*radius/s.width, binding.point[1]+y*radius/s.height));
+    const next = point(binding.point[0]+x*radius/s.width, binding.point[1]+y*radius/s.height);
+    if (next.every((coordinate, i) => coordinate === this.joy.lastPoint[i])) return;
+    this.joy.lastPoint = next;
+    s.input.move(1, next);
   }
 
   clear() {
