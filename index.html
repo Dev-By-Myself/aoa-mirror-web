@@ -11,6 +11,7 @@
     <div class="actions">
       <button id="connect">เลือกมือถือ</button>
       <button id="disconnect" hidden disabled>ตัดการเชื่อมต่อ</button>
+      <button id="auto-reconnect" disabled aria-pressed="false">ต่ออัตโนมัติ</button>
     </div>
   </header>
   <section class="console" aria-label="หน้าจอมือถือ">
@@ -53,9 +54,9 @@
     </section>
   </section>
   <footer>
-    <p id="status" role="status">เสียบมือถือในโหมด AOA แล้วกดเลือกมือถือ</p>
+    <p id="status" role="status">เสียบมือถือแล้วกดเลือกมือถือ</p>
     <details><summary>บันทึก USB</summary><ol id="events"></ol></details>
   </footer>
 </main>
-<script type="module" src="./probe.js?v=joystick-2"></script>
+<script type="module" src="./probe.js?v=honor-reconnect-1"></script>
 </html>

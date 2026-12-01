@@ -12,6 +12,13 @@ const empty = new Uint8Array();
 const actions = {back: [0x0224, 'Back'], home: [0x0223, 'Home'], recent: [0x029f, 'Recent apps']};
 let active = null;
 let pointerId = null;
+let reconnectSerial = '';
+let reconnectWork = Promise.resolve();
+let closing = Promise.resolve();
+const normalHonor = device => device.vendorId === 0x339b && device.productId === 0x107f;
+const accessoryHonor = device => device.vendorId === 0x18d1 && device.productId === 0x2d00;
+const connectFilters = [...filters, {vendorId: 0x339b, productId: 0x107f}];
+let startingSerial = '';
 const orientation = () => canvas.width >= canvas.height ? 'landscape' : 'portrait';
 const editor = createEditor(canvas, releaseInputs, updateControls);
 const keymap = new KeymapRuntime(() => canControl() && {
@@ -241,10 +248,14 @@ async function disconnect(s, message) {
   $('disconnect').disabled = true;
   $('disconnect').hidden = true;
   $('connect').hidden = false;
+  if (!reconnectSerial) $('auto-reconnect').disabled = true;
   status(message);
-  await Promise.race([s.input.close(), wait(1200)]);
-  if (s.device.opened) await s.device.close().catch(() => {});
-  $('connect').disabled = false;
+  closing = (async () => {
+    await Promise.race([s.input.close(), wait(1200)]);
+    if (s.device.opened) await s.device.close().catch(() => {});
+  })();
+  await closing;
+  if (!active) $('connect').disabled = false;
 }
 
 function heartbeat(s) {
@@ -259,17 +270,40 @@ function heartbeat(s) {
 }
 
 async function connect() {
+  startingSerial = '';
   $('connect').disabled = true;
   let device;
   try {
     const granted = (await navigator.usb.getDevices()).filter(item =>
-      filters.some(filter => item.vendorId === filter.vendorId && item.productId === filter.productId));
-    device = granted.length === 1 ? granted[0] : await navigator.usb.requestDevice({filters});
+      connectFilters.some(filter => item.vendorId === filter.vendorId && item.productId === filter.productId));
+    device = granted.length === 1 ? granted[0] : await navigator.usb.requestDevice({filters: connectFilters});
   } catch (error) {
-    status(error.name === 'NotFoundError' ? 'ยังไม่ได้เลือกมือถือในโหมด AOA' : error.message);
+    status(error.name === 'NotFoundError' ? 'ยังไม่ได้เลือกมือถือ' : error.message);
     $('connect').disabled = false;
     return;
   }
+  if (reconnectSerial && reconnectSerial !== device.serialNumber) stopAutoReconnect();
+  if (normalHonor(device)) {
+    startingSerial = device.serialNumber || '';
+    status('กำลังสลับ HONOR เข้าโหมด AOA');
+    try {
+      await startHonorAccessory(device);
+      if (!active) status('สลับเข้า AOA แล้ว · กดเลือกมือถืออีกครั้งถ้ายังไม่เชื่อมต่อ');
+    } catch (error) {
+      startingSerial = '';
+      status(`สลับเข้า AOA ไม่สำเร็จ · ${error.message}`);
+    } finally {
+      if (!active) $('connect').disabled = false;
+    }
+    return;
+  }
+  await connectDevice(device);
+}
+
+async function connectDevice(device) {
+  await closing;
+  if (active) return;
+  $('connect').disabled = true;
   const s = {device, decoder: new Decoder(), seq: 0, input: new HidInput(device, error => {
     if (active?.device !== device) return;
     keymap.clear();
@@ -286,19 +320,87 @@ async function connect() {
     $('disconnect').disabled = false;
     $('disconnect').hidden = false;
     $('connect').hidden = true;
+    status('กำลังรอแอป AOA Mirror บนมือถือ · เปิดแอปและอนุญาต USB หากระบบถาม');
     sessionRead(s).catch(error => disconnect(s, error.message));
     await exchange(s, T.HELLO, T.WELCOME, crypto.getRandomValues(new Uint8Array(16)));
     await exchange(s, T.DATA, T.ECHO, crypto.getRandomValues(new Uint8Array(37)));
     s.ready = true;
+    $('auto-reconnect').disabled = !reconnectSerial && (!accessoryHonor(device) || !device.serialNumber);
     log('ส่งและรับ USB bulk ผ่าน');
     streamStatus(s);
     updateControls();
     heartbeat(s);
-  } catch (error) { await disconnect(s, error.message); }
+  } catch (error) {
+    const message = error.message === `หมดเวลารอ URB1 type ${T.WELCOME}`
+      ? 'มือถือยังไม่ตอบ · เปิด AOA Mirror และตรวจสิทธิ์ USB แล้วลองเชื่อมอีกครั้ง'
+      : error.message;
+    await disconnect(s, message);
+  }
 }
 
+async function startHonorAccessory(device) {
+  const setup = (request, index = 0) => ({requestType: 'vendor', recipient: 'device', request, value: 0, index});
+  const timeout = new Error('หมดเวลาต่อ HONOR · ตรวจ WinUSB ที่ช่อง MI_01 แล้วลองอีกครั้ง');
+  let expired = false;
+  let timer;
+  const checkDeadline = () => { if (expired) throw timeout; };
+  const start = async () => {
+    await device.open();
+    checkDeadline();
+    const protocol = await device.controlTransferIn(setup(51), 2);
+    checkDeadline();
+    if (protocol.status !== 'ok' || protocol.data?.byteLength !== 2 || protocol.data.getUint16(0, true) !== 2) {
+      throw new Error('HONOR ไม่ตอบ AOA 2');
+    }
+    const strings = ['HUAWEI', 'ELE-L29', 'AOA Accessory', '1.0', '', 'usb-remote-diagnostic'];
+    for (const [index, value] of strings.entries()) {
+      const bytes = new TextEncoder().encode(value + '\0');
+      const result = await device.controlTransferOut(setup(52, index), bytes);
+      checkDeadline();
+      if (result.status !== 'ok' || result.bytesWritten !== bytes.length) throw new Error(`SEND_STRING ${index}: ${result.status}`);
+    }
+    const result = await device.controlTransferOut(setup(53));
+    if (result.status !== 'ok') throw new Error(`START_ACCESSORY: ${result.status}`);
+  };
+  const handshake = start();
+  try {
+    await Promise.race([handshake, new Promise((_, reject) => {
+      timer = setTimeout(() => { expired = true; reject(timeout); }, 8000);
+    })]);
+    log('ส่ง START_ACCESSORY แล้ว');
+  } finally {
+    clearTimeout(timer);
+    if (device.opened) await Promise.race([device.close().catch(() => {}), wait(1000)]);
+    else if (expired) handshake.catch(() => {}).then(() => device.opened && device.close().catch(() => {}));
+  }
+}
+
+function stopAutoReconnect() {
+  reconnectSerial = '';
+  $('auto-reconnect').setAttribute('aria-pressed', 'false');
+  $('auto-reconnect').disabled = !active?.ready || !accessoryHonor(active.device) || !active.device.serialNumber;
+}
+
+$('auto-reconnect').onclick = () => {
+  if (reconnectSerial) {
+    stopAutoReconnect();
+    log('ปิดต่ออัตโนมัติแล้ว');
+    return;
+  }
+  if (!active?.ready || !accessoryHonor(active.device) || !active.device.serialNumber) return;
+  // The normal-mode device is absent while AOA is active; its grant is reused
+  // through WebUSB's connect event when that same serial appears again.
+  reconnectSerial = active.device.serialNumber;
+  $('auto-reconnect').setAttribute('aria-pressed', 'true');
+  log('เปิดต่ออัตโนมัติสำหรับ HONOR ที่เลือกแล้ว');
+};
+
 $('connect').onclick = connect;
-$('disconnect').onclick = () => active && disconnect(active, 'ตัดการเชื่อมต่อแล้ว');
+$('disconnect').onclick = () => {
+  startingSerial = '';
+  stopAutoReconnect();
+  return active && disconnect(active, 'ตัดการเชื่อมต่อแล้ว');
+};
 $('edit-map').onclick = () => {
   if (editor.editing) editor.close();
   else if (canControl()) editor.open(orientation());
@@ -353,6 +455,20 @@ document.addEventListener('visibilitychange', releaseInputs);
 window.addEventListener('blur', releaseInputs);
 window.addEventListener('pagehide', () => active && disconnect(active, 'ตัดการเชื่อมต่อแล้ว'));
 if (navigator.usb) {
+  navigator.usb.addEventListener('connect', ({device}) => {
+    const selectedAccessory = accessoryHonor(device) && startingSerial && device.serialNumber === startingSerial;
+    if (!selectedAccessory && (!reconnectSerial || device.serialNumber !== reconnectSerial)) return;
+    reconnectWork = reconnectWork.then(async () => {
+      if (accessoryHonor(device) && startingSerial && device.serialNumber === startingSerial) {
+        startingSerial = '';
+        await connectDevice(device);
+        return;
+      }
+      if (!reconnectSerial || device.serialNumber !== reconnectSerial) return;
+      if (normalHonor(device) && !active) await startHonorAccessory(device);
+      if (accessoryHonor(device)) await connectDevice(device);
+    }).catch(error => status(error.message));
+  });
   navigator.usb.addEventListener('disconnect', ({device}) => {
     if (active?.device === device) disconnect(active, 'มือถือหลุดจาก USB');
   });
