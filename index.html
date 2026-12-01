@@ -3,16 +3,37 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'">
-<title>AOA Mirror · USB Test</title>
+<title>AOA Mirror</title>
 <link rel="stylesheet" href="./style.css">
 <main>
-  <h1>AOA Mirror</h1>
-  <p>ทดสอบ USB ใน Chrome หรือ Edge</p>
-  <div class="actions"><button id="connect">เลือกมือถือ</button><button id="disconnect" disabled>ตัดการเชื่อมต่อ</button></div>
-  <p id="status" role="status">ปิด AOA Mirror บน Windows ก่อน แล้วเลือกมือถือที่อยู่ในโหมด AOA</p>
-  <div id="preview"><canvas id="video" width="1" height="1" aria-label="ภาพสดสำหรับทดสอบการแตะ"></canvas></div>
-  <div class="actions"><button id="arm" disabled>เปิดทดสอบแตะ 1 ครั้ง</button><span>เปิดหน้าที่แตะทดสอบได้บนมือถือก่อน</span></div>
-  <details open><summary>ผลการทดสอบ</summary><ol id="events"></ol></details>
+  <header>
+    <h1>AOA Mirror</h1>
+    <div class="actions">
+      <button id="connect">เลือกมือถือ</button>
+      <button id="disconnect" hidden disabled>ตัดการเชื่อมต่อ</button>
+    </div>
+  </header>
+  <section class="console" aria-label="หน้าจอมือถือ">
+    <div id="preview">
+      <canvas id="video" width="1" height="1" aria-label="ภาพสดจากมือถือ"></canvas>
+      <div id="placeholder" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="6.5" y="2.5" width="11" height="19" rx="2.6"/><path d="M10 18.5h4" stroke-linecap="round"/></svg>
+        <span>รอภาพจากมือถือ</span>
+      </div>
+    </div>
+    <div class="toolbar">
+      <button id="arm" aria-pressed="false" disabled>แตะ 1 ครั้ง</button>
+      <nav aria-label="ปุ่มนำทาง Android">
+        <button id="back" class="icon" aria-label="Back" title="Back" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5l-7 7 7 7"/></svg></button>
+        <button id="home" class="icon" aria-label="Home" title="Home" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7v8.5a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z"/><path d="M10 20v-5h4v5"/></svg></button>
+        <button id="recent" class="icon" aria-label="Recent apps" title="Recent apps" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="11" height="14" rx="2"/><path d="M18 7h1a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-1"/></svg></button>
+      </nav>
+    </div>
+  </section>
+  <footer>
+    <p id="status" role="status">เสียบมือถือในโหมด AOA แล้วกดเลือกมือถือ</p>
+    <details><summary>บันทึก USB</summary><ol id="events"></ol></details>
+  </footer>
 </main>
 <script type="module" src="./probe.js"></script>
 </html>

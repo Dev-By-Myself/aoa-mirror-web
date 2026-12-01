@@ -10,7 +10,9 @@ const empty = new Uint8Array();
 const finger = '05 0d 09 22 a1 02 09 42 15 00 25 01 75 01 95 01 81 02 75 07 95 01 81 03 ' +
   '09 51 15 00 25 7f 75 08 95 01 81 02 05 01 09 30 09 31 16 00 00 26 ff 7f 75 10 95 02 81 02 c0';
 const descriptor = bytes('05 0d 09 04 a1 01 ' + (finger + ' ').repeat(5) + '05 0d 09 54 15 00 25 05 75 08 95 01 81 02 c0');
-const hidId = 0x4d01;
+const touchHid = {id: 0x4d01, descriptor, reportBytes: 31};
+const navHid = {id: 0x4d02, descriptor: bytes('05 0c 09 01 a1 01 15 00 26 ff 02 19 00 2a ff 02 75 10 95 01 81 00 c0'), reportBytes: 2};
+const actions = {back: [0x0224, 'Back'], home: [0x0223, 'Home'], recent: [0x029f, 'Recent apps']};
 let active = null;
 let armed = false;
 
@@ -26,9 +28,18 @@ function status(message) {
   log(message);
 }
 
+function canControl() {
+  return active?.ready && active.video?.shown && active.video.config.control === true &&
+    !active.input && !document.hidden;
+}
+
 function updateArm() {
-  $('arm').disabled = !(active?.ready && active.video?.shown && active.video.config.control === true &&
-    !active.tap && !armed && !document.hidden);
+  const enabled = canControl();
+  $('arm').disabled = !enabled;
+  $('arm').setAttribute('aria-pressed', String(armed));
+  $('arm').textContent = armed ? 'คลิกบนภาพเพื่อแตะ' : 'แตะ 1 ครั้ง';
+  $('placeholder').hidden = Boolean(active?.video?.shown);
+  for (const id of Object.keys(actions)) $(id).disabled = !enabled;
   canvas.classList.toggle('armed', armed);
 }
 
@@ -37,42 +48,68 @@ function disarm() {
   updateArm();
 }
 
-async function control(s, request, index = 0, data = empty) {
-  const result = await s.device.controlTransferOut(
-    {requestType: 'vendor', recipient: 'device', request, value: hidId, index}, data);
+async function control(s, hid, request, index = 0, data = empty, step = '') {
+  let result;
+  try {
+    result = await s.device.controlTransferOut(
+      {requestType: 'vendor', recipient: 'device', request, value: hid.id, index}, data);
+  } catch (cause) {
+    const error = new Error(`HID ${request} ${step}: ${cause.message}`, {cause});
+    error.status = cause.name;
+    throw error;
+  }
   if (result.status !== 'ok' || result.bytesWritten !== data.length) {
-    const error = new Error(`HID ${request}: ${result.status} (${result.bytesWritten}/${data.length})`);
+    const error = new Error(`HID ${request} ${step}: ${result.status} (${result.bytesWritten}/${data.length})`);
     error.status = result.status;
     throw error;
   }
 }
 
-async function oneTap(s, video, x, y) {
-  await control(s, 54, descriptor.length);
+async function sendInput(s, video, hid, down, up, label) {
+  await control(s, hid, 54, hid.descriptor.length);
   try {
-    for (let i = 0; i < descriptor.length; i += 64) await control(s, 56, i, descriptor.subarray(i, i + 64));
+    for (let i = 0; i < hid.descriptor.length; i += 64) {
+      await control(s, hid, 56, i, hid.descriptor.subarray(i, i + 64));
+    }
     for (let i = 0; ; i++) {
       try {
-        await control(s, 57, 0, new Uint8Array(31));
+        await control(s, hid, 57, 0, new Uint8Array(hid.reportBytes), 'ready');
         break;
       } catch (error) {
-        if (error.status !== 'stall' || i === 4) throw error;
+        // WinUSB can expose a rejected neutral report as NetworkError.
+        if (!['stall', 'NetworkError'].includes(error.status) || i === 4 || active !== s) throw error;
         await wait([20, 50, 100, 150][i]);
       }
     }
     await wait(80);
     if (active !== s || s.video !== video || document.hidden) return;
-    const rotation = video.config.rotation;
     try {
-      await control(s, 57, 0, touchReport(x, y, rotation, true));
+      await control(s, hid, 57, 0, down, 'down');
       await wait(70);
     } finally {
-      await control(s, 57, 0, touchReport(x, y, rotation, false));
+      await control(s, hid, 57, 0, up, 'up');
     }
-    log('USB รับรายงานแตะและปล่อยแล้ว · ดูผลบนมือถือเพื่อยืนยัน');
+    log(`USB รับคำสั่ง ${label} และรายงานปล่อยแล้ว`);
   } finally {
-    await control(s, 55);
+    await control(s, hid, 55).catch(error => log(error.message));
   }
+}
+
+async function runInput(s, video, hid, down, up, label) {
+  armed = false;
+  s.input = sendInput(s, video, hid, down, up, label).catch(error => status(error.message));
+  updateArm();
+  await s.input;
+  s.input = null;
+  updateArm();
+}
+
+function streamStatus(s) {
+  if (!s.ready) return;
+  const video = s.video;
+  const message = video?.shown ? `เชื่อมต่อแล้ว · ${video.config.width} × ${video.config.height}` :
+    'เชื่อมต่อ USB แล้ว · กด Start บนมือถือเพื่อแชร์จอ';
+  $('status').textContent = message;
 }
 
 function clearVideo(s) {
@@ -80,6 +117,7 @@ function clearVideo(s) {
   s.video = null;
   canvas.width = canvas.height = 1;
   disarm();
+  if (active === s) streamStatus(s);
 }
 
 function configure(s, payload) {
@@ -121,6 +159,7 @@ function configure(s, payload) {
             video.shown = true;
             log('ถอดรหัสและแสดงภาพสดได้แล้ว');
             updateArm();
+            streamStatus(s);
           } else context.drawImage(frame, 0, 0, canvas.width, canvas.height);
         } finally { frame.close(); }
       },
@@ -229,8 +268,10 @@ async function disconnect(s, message) {
   s.pending?.reject(new Error(message));
   clearVideo(s);
   $('disconnect').disabled = true;
+  $('disconnect').hidden = true;
+  $('connect').hidden = false;
   status(message);
-  if (s.tap) await Promise.race([s.tap, wait(1000)]);
+  if (s.input) await Promise.race([s.input, wait(1000)]);
   if (s.device.opened) await s.device.close().catch(() => {});
   $('connect').disabled = false;
 }
@@ -264,11 +305,14 @@ async function connect() {
     await device.claimInterface(s.link.interfaceNumber);
     log(`เปิด AOA interface ${s.link.interfaceNumber} สำเร็จ`);
     $('disconnect').disabled = false;
+    $('disconnect').hidden = false;
+    $('connect').hidden = true;
     sessionRead(s).catch(error => disconnect(s, error.message));
     await exchange(s, T.HELLO, T.WELCOME, crypto.getRandomValues(new Uint8Array(16)));
     await exchange(s, T.DATA, T.ECHO, crypto.getRandomValues(new Uint8Array(37)));
     s.ready = true;
-    status('ส่งและรับ USB bulk ผ่าน · เปิด Start screen sharing บนมือถือ');
+    log('ส่งและรับ USB bulk ผ่าน');
+    streamStatus(s);
     updateArm();
     heartbeat(s);
   } catch (error) { await disconnect(s, error.message); }
@@ -276,9 +320,15 @@ async function connect() {
 
 $('connect').onclick = connect;
 $('disconnect').onclick = () => active && disconnect(active, 'ตัดการเชื่อมต่อแล้ว');
-$('arm').onclick = () => { armed = true; updateArm(); };
+$('arm').onclick = () => { if (canControl()) { armed = !armed; updateArm(); } };
+for (const [id, [usage, label]] of Object.entries(actions)) {
+  $(id).onclick = () => {
+    if (!canControl()) return;
+    return runInput(active, active.video, navHid, Uint8Array.of(usage & 255, usage >> 8), new Uint8Array(2), label);
+  };
+}
 canvas.onclick = async event => {
-  if (!armed || !active?.video?.shown) return;
+  if (!armed || !canControl()) return;
   const s = active;
   const video = s.video;
   const rect = canvas.getBoundingClientRect();
@@ -288,12 +338,10 @@ canvas.onclick = async event => {
   const x = (event.clientX - rect.left - (rect.width - width) / 2) / width;
   const y = (event.clientY - rect.top - (rect.height - height) / 2) / height;
   if (x < 0 || x >= 1 || y < 0 || y >= 1) return;
-  armed = false;
-  s.tap = oneTap(s, video, Math.round(x * 65535), Math.round(y * 65535)).catch(error => log(error.message));
-  updateArm();
-  await s.tap;
-  s.tap = null;
-  updateArm();
+  const [px, py] = [Math.round(x * 65535), Math.round(y * 65535)];
+  const rotation = video.config.rotation;
+  await runInput(s, video, touchHid, touchReport(px, py, rotation, true),
+    touchReport(px, py, rotation, false), 'แตะ');
 };
 document.addEventListener('visibilitychange', disarm);
 window.addEventListener('blur', disarm);
