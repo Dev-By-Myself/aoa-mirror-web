@@ -174,7 +174,7 @@ export function createEditor(canvas, cancelInput, changed) {
     for (const binding of bindings()) {
       const marker = document.createElement('button');
       marker.className = 'map-marker';
-      marker.textContent = binding.kind === 'wasd' ? 'WASD' : binding.label || 'กดปุ่ม';
+      marker.textContent = binding.kind === 'wasd' ? 'WASD' : binding.label || 'Press a key';
       Object.assign(marker.style, {left: `${binding.point[0]*100}%`, top: `${binding.point[1]*100}%`});
       marker.setAttribute('aria-pressed', String(binding === selected));
       marker.onpointerdown = event => drag(event, binding, false);
@@ -187,7 +187,7 @@ export function createEditor(canvas, cancelInput, changed) {
         if (binding === selected) {
           const handle = document.createElement('button');
           handle.className = 'map-handle';
-          handle.setAttribute('aria-label', 'ปรับระยะจอย');
+          handle.setAttribute('aria-label', 'Resize joystick');
           handle.onpointerdown = event => drag(event, binding, true);
           ring.append(handle);
         }
@@ -238,15 +238,15 @@ export function createEditor(canvas, cancelInput, changed) {
     const list = bindings();
     const old = kind === 'wasd' && list.find(b => b.kind === 'wasd');
     if (kind === 'wasd' && list.some(b => b.kind === 'key' && !b.mask && directions[b.code])) {
-      note.textContent = 'ย้ายปุ่ม W, A, S และ D ที่ใช้อยู่ก่อนเพิ่มจอย';
+      note.textContent = 'Reassign existing W, A, S, and D bindings before adding a joystick.';
       return;
     }
-    if (!old && list.length >= 24) { note.textContent = 'เพิ่มได้สูงสุด 24 ตำแหน่งต่อผัง'; return; }
+    if (!old && list.length >= 24) { note.textContent = 'Each layout supports up to 24 controls.'; return; }
     const binding = old || (kind === 'wasd' ? {kind, radius: .09} : {kind, mode: 'Push', duration: 150});
     binding.point = p;
     if (!old) list.push(binding);
     placing = null;
-    note.textContent = kind === 'wasd' ? 'ลากจุดกลางเพื่อย้าย หรือลากมุมเพื่อปรับระยะจอย' : 'กดปุ่มหรือคีย์ผสมที่ต้องการ';
+    note.textContent = kind === 'wasd' ? 'Drag the center to move the joystick or drag a corner to resize it.' : 'Press the key or shortcut you want to assign.';
     select(binding);
     if (kind === 'key') key.focus();
   }
@@ -265,8 +265,8 @@ export function createEditor(canvas, cancelInput, changed) {
     changed();
   }
 
-  $('map-add-key').onclick = () => { placing = 'key'; note.textContent = 'เลือกตำแหน่งบนภาพ'; };
-  $('map-add-wasd').onclick = () => { placing = 'wasd'; note.textContent = 'เลือกตำแหน่งกลางจอยบนภาพ'; };
+  $('map-add-key').onclick = () => { placing = 'key'; note.textContent = 'Click where you want the touch button.'; };
+  $('map-add-wasd').onclick = () => { placing = 'wasd'; note.textContent = 'Click where you want the joystick center.'; };
   for (const [id, kind] of [['map-add-key', 'key'], ['map-add-wasd', 'wasd']]) {
     $(id).ondragstart = event => { event.dataTransfer.setData('text/plain', kind); };
   }
@@ -298,25 +298,25 @@ export function createEditor(canvas, cancelInput, changed) {
   mode.onchange = () => { duration.disabled = mode.value !== 'Push Time'; };
   form.onsubmit = event => {
     event.preventDefault();
-    if (!captured || !modes.includes(mode.value)) { note.textContent = 'กดปุ่มก่อนบันทึก'; return; }
+    if (!captured || !modes.includes(mode.value)) { note.textContent = 'Press a key before saving.'; return; }
     if (bindings().some(b => b !== selected && b.code === captured.code && b.mask === captured.mask)) {
-      note.textContent = 'ปุ่มนี้ใช้กับตำแหน่งอื่นแล้ว';
+      note.textContent = 'This key is already assigned to another control.';
       return;
     }
     if (!captured.mask && directions[captured.code] && bindings().some(b => b.kind === 'wasd')) {
-      note.textContent = 'ปุ่มนี้ใช้กับจอย WASD อยู่';
+      note.textContent = 'This key is assigned to the WASD joystick.';
       return;
     }
     Object.assign(selected, captured, {mode: mode.value, duration: Number(duration.value)});
-    note.textContent = 'บันทึกปุ่มแล้ว';
+    note.textContent = 'Key saved.';
     select(null);
   };
   $('map-remove').onclick = () => { bindings().splice(bindings().indexOf(selected), 1); select(null); };
   $('map-cancel').onclick = close;
   $('map-save').onclick = () => {
-    if (bindings().some(b => b.kind === 'key' && !b.code)) { note.textContent = 'ตั้งปุ่มให้ครบก่อนบันทึก'; return; }
+    if (bindings().some(b => b.kind === 'key' && !b.code)) { note.textContent = 'Assign a key to each touch button before saving.'; return; }
     try { localStorage.setItem(KEY, JSON.stringify(draft)); }
-    catch { note.textContent = 'เบราว์เซอร์บันทึกโปรไฟล์ไม่ได้'; return; }
+    catch { note.textContent = 'The browser could not save this profile.'; return; }
     saved = draft;
     close();
   };
@@ -329,7 +329,7 @@ export function createEditor(canvas, cancelInput, changed) {
       draft = structuredClone(saved);
       side = orientation;
       toolbar.hidden = layer.hidden = false;
-      note.textContent = 'ลากปุ่มหรือจอยลงบนภาพ';
+      note.textContent = 'Drag a touch button or joystick onto the preview.';
       refreshProfiles();
       changed();
     },

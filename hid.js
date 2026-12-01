@@ -97,7 +97,7 @@ export class HidInput {
       if (this.queue.length >= LIMIT && kind !== 'release') {
         resolve(false);
         this.releaseAll();
-        this.onError(new Error('คิว USB เต็ม · ปล่อยจุดสัมผัสแล้ว'));
+        this.onError(new Error('USB input queue full. Released all touch points.'));
         return;
       }
       this.queue.push({kind, send, resolve});

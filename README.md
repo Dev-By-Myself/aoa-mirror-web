@@ -7,7 +7,7 @@ Mirror an Android screen over USB in a desktop browser. Use the mouse to tap or 
 ## Connect a phone
 
 1. Install the APK on Android and plug the phone into your computer with a USB data cable.
-2. Open the web app in desktop Edge or Chrome and click **เลือกมือถือ** (Select phone). Select the phone in the browser's USB dialog.
+2. Open the web app in desktop Edge or Chrome and click **Select phone**. Select the phone in the browser's USB dialog.
 3. If Edge or Chrome asks for a second selection after the phone switches to AOA, select the phone again. The two USB modes have separate browser permissions.
 4. Open AOA Mirror on Android, allow USB access if prompted, then tap **Start** and approve screen sharing.
 5. Once the picture appears, use the mouse to tap or drag. The toolbar has Back, Home, Recent apps, and **Key mapping**. The key mapping editor supports draggable touch buttons and a WASD joystick.
@@ -27,7 +27,7 @@ If a target still uses another driver, use **Options → List All Devices** in Z
 
 ## Reconnect after unplugging
 
-On the tested HONOR, enable **ต่ออัตโนมัติ** (Auto reconnect) after the first successful connection. Keep that tab open. Once both USB modes have been allowed on the site, the web app can switch the same phone back into AOA and reopen the connection after you plug it in again. Approve any Android USB or screen-sharing prompt that appears. Use **ตัดการเชื่อมต่อ** (Disconnect) to stop the connection and turn off auto reconnect.
+On the tested HONOR, enable **Auto reconnect** after the first successful connection. Keep that tab open. Once both USB modes have been allowed on the site, the web app can switch the same phone back into AOA and reopen the connection after you plug it in again. Approve any Android USB or screen-sharing prompt that appears. Use **Disconnect** to stop the connection and turn off auto reconnect.
 
 Live video was verified in Edge on GitHub Pages. Automatic reconnect and video recovery were verified on the same phone with a local test build.
 

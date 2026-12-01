@@ -67,12 +67,12 @@ export class Decoder {
 export function selectInterface(configuration) {
   const interfaces = configuration?.interfaces.filter(({alternate: a}) => a && a.alternateSetting === 0 &&
     a.interfaceClass === 255 && a.interfaceSubclass === 255 && a.interfaceProtocol === 0);
-  if (interfaces?.length !== 1) throw new Error('ไม่พบอินเทอร์เฟซ AOA ที่เปิดใช้งานได้เพียงตัวเดียว');
+  if (interfaces?.length !== 1) throw new Error('Expected exactly one usable AOA interface');
   const [{interfaceNumber, alternate: {endpoints}}] = interfaces;
   const input = endpoints.filter(e => e.type === 'bulk' && e.direction === 'in');
   const output = endpoints.filter(e => e.type === 'bulk' && e.direction === 'out');
   if (input.length !== 1 || output.length !== 1 || !Number.isInteger(output[0].packetSize) ||
-      output[0].packetSize < 8) throw new Error('ไม่พบคู่ USB bulk IN/OUT ของ AOA');
+      output[0].packetSize < 8) throw new Error('No AOA USB bulk IN and OUT endpoints found');
   return {interfaceNumber, input: input[0].endpointNumber, output: output[0].endpointNumber,
     packetSize: output[0].packetSize};
 }

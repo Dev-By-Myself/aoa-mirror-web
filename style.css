@@ -62,8 +62,10 @@ button:focus-visible, summary:focus-visible, .download-apk:focus-visible { outli
 .map-marker[aria-pressed="true"] { border-color: var(--accent); }
 .map-ring { border: 2px solid var(--accent); border-radius: 50%; pointer-events: none; }
 .map-handle { position: absolute; right: 0; bottom: 0; min-height: 16px; width: 16px; padding: 0; border-radius: 4px; background: var(--accent); transform: translate(0, 0); cursor: nwse-resize; pointer-events: auto; }
+@media (max-width: 560px) {
+  header, .actions { flex-wrap: wrap; }
+}
 @media (max-width: 430px) {
   main { width: calc(100% - 20px); }
-  header, .actions { flex-wrap: wrap; }
   .toolbar { padding-inline: 8px; }
 }

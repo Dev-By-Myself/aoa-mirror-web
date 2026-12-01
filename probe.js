@@ -1,6 +1,6 @@
-import {T, Decoder, encode, equal, selectInterface} from './protocol.js';
-import {HidInput} from './hid.js';
-import {createEditor, KeymapRuntime, eventPoint, imageBox} from './keymap.js?v=joystick-2';
+import {T, Decoder, encode, equal, selectInterface} from './protocol.js?v=en-1';
+import {HidInput} from './hid.js?v=en-1';
+import {createEditor, KeymapRuntime, eventPoint, imageBox} from './keymap.js?v=en-1';
 
 const $ = id => document.getElementById(id);
 const canvas = $('video');
@@ -83,8 +83,8 @@ function releaseInputs() {
 function streamStatus(s) {
   if (!s.ready) return;
   const video = s.video;
-  const message = video?.shown ? `เชื่อมต่อแล้ว · ${video.config.width} × ${video.config.height}` :
-    'เชื่อมต่อ USB แล้ว · กด Start บนมือถือเพื่อแชร์จอ';
+  const message = video?.shown ? `Connected · ${video.config.width} × ${video.config.height}` :
+    'USB connected. Tap Start on your phone to share its screen.';
   $('status').textContent = message;
 }
 
@@ -107,8 +107,8 @@ function configure(s, payload) {
     throw new Error('Invalid H.264 configuration');
   }
   config.rotation = rotation;
-  log(`รับข้อมูลภาพ H.264: ${width} × ${height} · มุม ${rotation * 90}°`);
-  if (!globalThis.VideoDecoder) return log('เบราว์เซอร์นี้ไม่มี WebCodecs');
+  log(`Received H.264 video at ${width} × ${height} · rotation ${rotation * 90}°`);
+  if (!globalThis.VideoDecoder) return log('This browser does not support WebCodecs');
   const csd = Uint8Array.from(atob(config.csd), char => char.charCodeAt(0));
   let sps = -1;
   for (let i = 0; i + 6 < csd.length; i++) {
@@ -117,14 +117,14 @@ function configure(s, payload) {
       break;
     }
   }
-  if (sps < 0 || csd.length > 16384) return log('ไม่พบข้อมูล SPS แบบ Annex B');
+  if (sps < 0 || csd.length > 16384) return log('No Annex B SPS was found');
   const profile = Array.from(csd.subarray(sps + 1, sps + 4), n => n.toString(16).padStart(2, '0')).join('');
   const decoderConfig = {codec: 'avc1.' + profile, optimizeForLatency: true};
   const video = {config, csd, decoderConfig, shown: false, needKey: true, part: null, lastFrame: null};
   s.video = video;
   VideoDecoder.isConfigSupported(decoderConfig).then(({supported}) => {
     if (active !== s || s.video !== video) return;
-    if (!supported) return log(`WebCodecs ไม่รองรับ ${decoderConfig.codec} ในเครื่องนี้`);
+    if (!supported) return log(`WebCodecs does not support ${decoderConfig.codec} on this device`);
     video.decoder = new VideoDecoder({
       output(frame) {
         try {
@@ -134,13 +134,13 @@ function configure(s, payload) {
             canvas.height = frame.displayHeight;
             context.drawImage(frame, 0, 0);
             video.shown = true;
-            log('ถอดรหัสและแสดงภาพสดได้แล้ว');
+            log('Live video decoded and displayed');
             updateControls();
             streamStatus(s);
           } else context.drawImage(frame, 0, 0, canvas.width, canvas.height);
         } finally { frame.close(); }
       },
-      error(error) { if (s.video === video) { log(`ถอดรหัส H.264 ไม่สำเร็จ: ${error.message}`); clearVideo(s); } },
+      error(error) { if (s.video === video) { log(`H.264 decoding failed: ${error.message}`); clearVideo(s); } },
     });
     video.decoder.configure(decoderConfig);
   }).catch(error => { if (s.video === video) log(error.message); });
@@ -220,7 +220,7 @@ async function exchange(s, type, expected, payload = empty) {
   try {
     const response = new Promise((resolve, reject) => {
       s.pending = {seq, timestamp, resolve, reject};
-      timer = setTimeout(() => reject(new Error(`หมดเวลารอ URB1 type ${expected}`)), 2300);
+      timer = setTimeout(() => reject(new Error(`Timed out waiting for URB1 type ${expected}`)), 2300);
     });
     const write = async () => {
       for (let offset = 0; offset < encoded.length;) {
@@ -278,20 +278,20 @@ async function connect() {
       connectFilters.some(filter => item.vendorId === filter.vendorId && item.productId === filter.productId));
     device = granted.length === 1 ? granted[0] : await navigator.usb.requestDevice({filters: connectFilters});
   } catch (error) {
-    status(error.name === 'NotFoundError' ? 'ยังไม่ได้เลือกมือถือ' : error.message);
+    status(error.name === 'NotFoundError' ? 'No phone selected' : error.message);
     $('connect').disabled = false;
     return;
   }
   if (reconnectSerial && reconnectSerial !== device.serialNumber) stopAutoReconnect();
   if (normalHonor(device)) {
     startingSerial = device.serialNumber || '';
-    status('กำลังสลับ HONOR เข้าโหมด AOA');
+    status('Switching HONOR to AOA mode');
     try {
       await startHonorAccessory(device);
-      if (!active) status('สลับเข้า AOA แล้ว · กดเลือกมือถืออีกครั้งถ้ายังไม่เชื่อมต่อ');
+      if (!active) status('Switched to AOA mode. Select the phone again if it does not connect.');
     } catch (error) {
       startingSerial = '';
-      status(`สลับเข้า AOA ไม่สำเร็จ · ${error.message}`);
+      status(`Could not switch to AOA mode · ${error.message}`);
     } finally {
       if (!active) $('connect').disabled = false;
     }
@@ -316,23 +316,23 @@ async function connectDevice(device) {
     await device.open();
     s.link = selectInterface(device.configuration);
     await device.claimInterface(s.link.interfaceNumber);
-    log(`เปิด AOA interface ${s.link.interfaceNumber} สำเร็จ`);
+    log(`Opened AOA interface ${s.link.interfaceNumber}`);
     $('disconnect').disabled = false;
     $('disconnect').hidden = false;
     $('connect').hidden = true;
-    status('กำลังรอแอป AOA Mirror บนมือถือ · เปิดแอปและอนุญาต USB หากระบบถาม');
+    status('Waiting for AOA Mirror on your phone. Open the app and allow USB access if prompted.');
     sessionRead(s).catch(error => disconnect(s, error.message));
     await exchange(s, T.HELLO, T.WELCOME, crypto.getRandomValues(new Uint8Array(16)));
     await exchange(s, T.DATA, T.ECHO, crypto.getRandomValues(new Uint8Array(37)));
     s.ready = true;
     $('auto-reconnect').disabled = !reconnectSerial && (!accessoryHonor(device) || !device.serialNumber);
-    log('ส่งและรับ USB bulk ผ่าน');
+    log('USB bulk transfer verified');
     streamStatus(s);
     updateControls();
     heartbeat(s);
   } catch (error) {
-    const message = error.message === `หมดเวลารอ URB1 type ${T.WELCOME}`
-      ? 'มือถือยังไม่ตอบ · เปิด AOA Mirror และตรวจสิทธิ์ USB แล้วลองเชื่อมอีกครั้ง'
+    const message = error.message === `Timed out waiting for URB1 type ${T.WELCOME}`
+      ? 'Your phone did not respond. Open AOA Mirror, check USB access, and try again.'
       : error.message;
     await disconnect(s, message);
   }
@@ -340,7 +340,7 @@ async function connectDevice(device) {
 
 async function startHonorAccessory(device) {
   const setup = (request, index = 0) => ({requestType: 'vendor', recipient: 'device', request, value: 0, index});
-  const timeout = new Error('หมดเวลาต่อ HONOR · ตรวจ WinUSB ที่ช่อง MI_01 แล้วลองอีกครั้ง');
+  const timeout = new Error('HONOR connection timed out. Check that MI_01 uses WinUSB and try again.');
   let expired = false;
   let timer;
   const checkDeadline = () => { if (expired) throw timeout; };
@@ -350,7 +350,7 @@ async function startHonorAccessory(device) {
     const protocol = await device.controlTransferIn(setup(51), 2);
     checkDeadline();
     if (protocol.status !== 'ok' || protocol.data?.byteLength !== 2 || protocol.data.getUint16(0, true) !== 2) {
-      throw new Error('HONOR ไม่ตอบ AOA 2');
+      throw new Error('HONOR did not report AOA 2 support');
     }
     const strings = ['HUAWEI', 'ELE-L29', 'AOA Accessory', '1.0', '', 'usb-remote-diagnostic'];
     for (const [index, value] of strings.entries()) {
@@ -367,7 +367,7 @@ async function startHonorAccessory(device) {
     await Promise.race([handshake, new Promise((_, reject) => {
       timer = setTimeout(() => { expired = true; reject(timeout); }, 8000);
     })]);
-    log('ส่ง START_ACCESSORY แล้ว');
+    log('Sent START_ACCESSORY');
   } finally {
     clearTimeout(timer);
     if (device.opened) await Promise.race([device.close().catch(() => {}), wait(1000)]);
@@ -384,7 +384,7 @@ function stopAutoReconnect() {
 $('auto-reconnect').onclick = () => {
   if (reconnectSerial) {
     stopAutoReconnect();
-    log('ปิดต่ออัตโนมัติแล้ว');
+    log('Auto reconnect turned off');
     return;
   }
   if (!active?.ready || !accessoryHonor(active.device) || !active.device.serialNumber) return;
@@ -392,14 +392,14 @@ $('auto-reconnect').onclick = () => {
   // through WebUSB's connect event when that same serial appears again.
   reconnectSerial = active.device.serialNumber;
   $('auto-reconnect').setAttribute('aria-pressed', 'true');
-  log('เปิดต่ออัตโนมัติสำหรับ HONOR ที่เลือกแล้ว');
+  log('Auto reconnect enabled for the selected HONOR phone');
 };
 
 $('connect').onclick = connect;
 $('disconnect').onclick = () => {
   startingSerial = '';
   stopAutoReconnect();
-  return active && disconnect(active, 'ตัดการเชื่อมต่อแล้ว');
+  return active && disconnect(active, 'Disconnected');
 };
 $('edit-map').onclick = () => {
   if (editor.editing) editor.close();
@@ -412,7 +412,7 @@ for (const [id, [usage, label]] of Object.entries(actions)) {
     releaseInputs();
     s.navigating = true;
     updateControls();
-    if (await s.input.navigation(usage)) log(`USB รับคำสั่ง ${label} และรายงานปล่อยแล้ว`);
+    if (await s.input.navigation(usage)) log(`Sent ${label} and its release report over USB`);
     s.navigating = false;
     updateControls();
   };
@@ -453,7 +453,7 @@ document.addEventListener('keydown', event => {
 document.addEventListener('keyup', event => keymap.keyup(event));
 document.addEventListener('visibilitychange', releaseInputs);
 window.addEventListener('blur', releaseInputs);
-window.addEventListener('pagehide', () => active && disconnect(active, 'ตัดการเชื่อมต่อแล้ว'));
+window.addEventListener('pagehide', () => active && disconnect(active, 'Disconnected'));
 if (navigator.usb) {
   navigator.usb.addEventListener('connect', ({device}) => {
     const selectedAccessory = accessoryHonor(device) && startingSerial && device.serialNumber === startingSerial;
@@ -470,9 +470,9 @@ if (navigator.usb) {
     }).catch(error => status(error.message));
   });
   navigator.usb.addEventListener('disconnect', ({device}) => {
-    if (active?.device === device) disconnect(active, 'มือถือหลุดจาก USB');
+    if (active?.device === device) disconnect(active, 'Phone disconnected from USB');
   });
 } else {
   $('connect').disabled = true;
-  status('WebUSB ใช้ไม่ได้ในหน้านี้ · เปิดผ่าน localhost หรือ HTTPS ใน Chrome/Edge');
+  status('WebUSB is unavailable here. Open this page on localhost or HTTPS in Edge or Chrome.');
 }

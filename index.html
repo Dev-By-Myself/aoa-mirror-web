@@ -1,63 +1,63 @@
 <!doctype html>
-<html lang="th">
+<html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'">
 <title>AOA Mirror</title>
-<link rel="stylesheet" href="./style.css?v=apk-1.8-beta">
+<link rel="stylesheet" href="./style.css?v=en-1">
 <main>
   <header>
     <h1>AOA Mirror</h1>
     <div class="actions">
-      <button id="connect">เลือกมือถือ</button>
-      <button id="disconnect" hidden disabled>ตัดการเชื่อมต่อ</button>
-      <button id="auto-reconnect" disabled aria-pressed="false">ต่ออัตโนมัติ</button>
-      <a class="download-apk" href="https://github.com/dbm-labs/aoa-mirror-web/releases/download/v1.8-beta/AOA-Mirror-1.8-beta.apk">ดาวน์โหลด APK</a>
+      <button id="connect">Select phone</button>
+      <button id="disconnect" hidden disabled>Disconnect</button>
+      <button id="auto-reconnect" disabled aria-pressed="false">Auto reconnect</button>
+      <a class="download-apk" href="https://github.com/dbm-labs/aoa-mirror-web/releases/download/v1.8-beta/AOA-Mirror-1.8-beta.apk">Download APK</a>
     </div>
   </header>
-  <section class="console" aria-label="หน้าจอมือถือ">
+  <section class="console" aria-label="Phone screen">
     <div id="preview">
-      <canvas id="video" width="1" height="1" aria-label="ภาพสดจากมือถือ"></canvas>
+      <canvas id="video" width="1" height="1" aria-label="Live phone preview"></canvas>
       <div id="touch-cursor" aria-hidden="true" hidden></div>
       <div id="map-layer" hidden></div>
       <div id="placeholder" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="6.5" y="2.5" width="11" height="19" rx="2.6"/><path d="M10 18.5h4" stroke-linecap="round"/></svg>
-        <span>รอภาพจากมือถือ</span>
+        <span>Waiting for the phone</span>
       </div>
     </div>
     <div class="toolbar">
       <button id="edit-map" aria-expanded="false" disabled>Key mapping</button>
-      <nav aria-label="ปุ่มนำทาง Android">
+      <nav aria-label="Android navigation">
         <button id="back" class="icon" aria-label="Back" title="Back" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5l-7 7 7 7"/></svg></button>
         <button id="home" class="icon" aria-label="Home" title="Home" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7v8.5a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z"/><path d="M10 20v-5h4v5"/></svg></button>
         <button id="recent" class="icon" aria-label="Recent apps" title="Recent apps" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="11" height="14" rx="2"/><path d="M18 7h1a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-1"/></svg></button>
       </nav>
     </div>
-    <section id="mapping" class="mapping" hidden aria-label="ตั้งค่า Key mapping">
+    <section id="mapping" class="mapping" hidden aria-label="Key mapping settings">
       <div class="map-row">
-        <label>โปรไฟล์ <select id="map-profile"></select></label>
-        <input id="map-name" aria-label="ชื่อโปรไฟล์ใหม่" placeholder="ชื่อโปรไฟล์ใหม่" maxlength="40">
-        <button id="map-new">เพิ่มโปรไฟล์</button>
+        <label>Profile <select id="map-profile"></select></label>
+        <input id="map-name" aria-label="New profile name" placeholder="New profile name" maxlength="40">
+        <button id="map-new">Add profile</button>
       </div>
       <div class="map-row">
-        <button id="map-add-key" draggable="true">ปุ่มสัมผัส</button>
-        <button id="map-add-wasd" draggable="true">จอย WASD</button>
-        <button id="map-remove" disabled>ลบจุดที่เลือก</button>
+        <button id="map-add-key" draggable="true">Touch button</button>
+        <button id="map-add-wasd" draggable="true">WASD joystick</button>
+        <button id="map-remove" disabled>Remove selected control</button>
       </div>
       <form id="map-options" class="map-row" hidden>
-        <input id="map-key" aria-label="กดปุ่มหรือคีย์ผสม" placeholder="กดปุ่มหรือคีย์ผสม" readonly>
-        <select id="map-mode" aria-label="รูปแบบการแตะ"><option>Push</option><option>Toggle</option><option>Push Time</option></select>
-        <label>เวลา (ms) <input id="map-duration" type="number" min="1" max="60000" value="150" required></label>
-        <button type="submit">บันทึกปุ่ม</button>
+        <input id="map-key" aria-label="Press a key or shortcut" placeholder="Press a key or shortcut" readonly>
+        <select id="map-mode" aria-label="Touch mode"><option>Push</option><option>Toggle</option><option>Push Time</option></select>
+        <label>Duration (ms) <input id="map-duration" type="number" min="1" max="60000" value="150" required></label>
+        <button type="submit">Save key</button>
       </form>
       <p id="map-note" role="status"></p>
-      <div class="map-row map-save"><button id="map-cancel">ยกเลิก</button><button id="map-save">บันทึกผัง</button></div>
+      <div class="map-row map-save"><button id="map-cancel">Cancel</button><button id="map-save">Save mappings</button></div>
     </section>
   </section>
   <footer>
-    <p id="status" role="status">เสียบมือถือแล้วกดเลือกมือถือ</p>
-    <details><summary>บันทึก USB</summary><ol id="events"></ol></details>
+    <p id="status" role="status">Plug in your phone and select it to connect</p>
+    <details><summary>USB log</summary><ol id="events"></ol></details>
   </footer>
 </main>
-<script type="module" src="./probe.js?v=honor-reconnect-1"></script>
+<script type="module" src="./probe.js?v=en-1"></script>
 </html>
