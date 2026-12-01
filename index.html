@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="th">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'">
+<title>AOA Mirror · USB Test</title>
+<link rel="stylesheet" href="./style.css">
+<main>
+  <h1>AOA Mirror</h1>
+  <p>ทดสอบ USB ใน Chrome หรือ Edge</p>
+  <div class="actions"><button id="connect">เลือกมือถือ</button><button id="disconnect" disabled>ตัดการเชื่อมต่อ</button></div>
+  <p id="status" role="status">ปิด AOA Mirror บน Windows ก่อน แล้วเลือกมือถือที่อยู่ในโหมด AOA</p>
+  <div id="preview"><canvas id="video" width="1" height="1" aria-label="ภาพสดสำหรับทดสอบการแตะ"></canvas></div>
+  <div class="actions"><button id="arm" disabled>เปิดทดสอบแตะ 1 ครั้ง</button><span>เปิดหน้าที่แตะทดสอบได้บนมือถือก่อน</span></div>
+  <details open><summary>ผลการทดสอบ</summary><ol id="events"></ol></details>
+</main>
+<script type="module" src="./probe.js"></script>
+</html>
